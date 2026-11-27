@@ -241,26 +241,27 @@ variable "frontends" {
       ca_valid_years  = optional(number)
     })))
     routing_rules = optional(map(object({
-      create                    = optional(bool)
+      create                    = optional(bool, true)
       project_id                = optional(string)
       name                      = optional(string)
       priority                  = optional(number)
-      hosts                     = list(string)
+      hosts                     = optional(list(string))
       backend                   = optional(string)
       path                      = optional(string)
+      paths                     = optional(list(string), [])
       request_headers_to_remove = optional(list(string))
-      path_rules = optional(list(object({
-        paths        = list(string)
-        backend_name = optional(string)
-        backend      = string
-      })))
+      path_rules = optional(map(object({
+        path    = optional(string)
+        paths   = optional(list(string), [])
+        backend = optional(string)
+      })), {})
       redirect = optional(object({
         host        = optional(string)
         strip_query = optional(bool)
         code        = optional(string)
         https       = optional(bool)
       }))
-    })))
+    })), {})
     ssl_policy = optional(object({
       create          = optional(bool)
       project_id      = optional(string)

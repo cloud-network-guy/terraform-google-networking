@@ -249,6 +249,7 @@ module "backends" {
 }
 
 locals {
+  backend_keys = keys(module.backends)
   frontends = { for k, v in var.frontends : k =>
     merge(v, {
       name                   = k == "default" ? coalesce(var.name_prefix, v.name, k) : coalesce(v.name, k)
@@ -268,10 +269,46 @@ locals {
           name = coalesce(cert.name, var.name_prefix != null ? "${var.name_prefix}-${cert_key}" : cert_key)
         })
       ]
-      routing_rules = [for rule_key, rule in coalesce(v.routing_rules, {}) :
+      routing_rules = [
+        for rule_key, rule in v.routing_rules :
         merge(rule, {
-          name    = coalesce(rule.name, rule_key)
-          backend = rule.backend != null ? module.backends[rule.backend].name : lookup(module.backends, rule_key, null) != null ? module.backends[rule_key].name : null
+          name = coalesce(rule.name, rule_key)
+          backend = coalesce(
+            rule.backend != null && contains(local.backend_keys, rule.backend) ? module.backends[rule.backend].name : null,
+            rule_key != null && contains(local.backend_keys, rule_key) ? module.backends[rule_key].name : null,
+          )
+          path_rules = concat(
+            [
+              for _ in [true] :
+              {
+                paths = [rule.path],
+                backend = coalesce(
+                  rule.backend != null && contains(local.backend_keys, rule.backend) ? module.backends[rule.backend].name : null,
+                  rule_key != null && contains(local.backend_keys, rule_key) ? module.backends[rule_key].name : null,
+                )
+              } if rule.path != null
+            ],
+            [
+              for path in rule.paths :
+              {
+                paths = [path],
+                backend = coalesce(
+                  rule.backend != null && contains(local.backend_keys, rule.backend) ? module.backends[rule.backend].name : null,
+                  rule_key != null && contains(local.backend_keys, rule_key) ? module.backends[rule_key].name : null,
+                )
+              }
+            ],
+            [
+              for path_rule_key, path_rule in rule.path_rules :
+              {
+                paths = path_rule.paths
+                backend = coalesce(
+                  path_rule_key != null && contains(local.backend_keys, path_rule_key) ? module.backends[path_rule_key].name : null,
+                  path_rule.backend != null && contains(local.backend_keys, path_rule.backend) ? module.backends[path_rule.backend].name : null,
+                )
+              }
+            ],
+          )
         })
       ]
       network    = try(coalesce(v.network, var.network), null)
