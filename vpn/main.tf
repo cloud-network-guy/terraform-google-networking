@@ -80,15 +80,15 @@ locals {
           peer_external_gateway_interface = coalesce(lookup(tunnel, "peer_interface_index", null), t)
           advertised_prefixes             = vpn.advertised_prefixes
           advertised_ip_ranges            = vpn.advertised_ip_ranges
-          advertised_groups               = coalesce(tunnel.advertised_groups, vpn.advertised_groups, [])
-          advertised_route_priority       = coalesce(tunnel.advertised_route_priority, vpn.advertised_route_priority, 100)
+          advertised_groups               = coalesce(tunnel.advertised_groups, vpn.advertised_groups)
+          advertised_route_priority       = coalesce(tunnel.advertised_route_priority, vpn.advertised_route_priority)
           custom_learned_prefixes         = vpn.custom_learned_prefixes
           custom_learned_ip_ranges        = vpn.custom_learned_ip_ranges
-          custom_learned_route_priority   = coalesce(tunnel.custom_learned_route_priority, vpn.custom_learned_route_priority, 100)
+          custom_learned_route_priority   = coalesce(tunnel.custom_learned_route_priority, vpn.custom_learned_route_priority)
           peer_bgp_name                   = tunnel.peer_bgp_name
           cloud_router_ip                 = tunnel.cloud_router_ip
           peer_bgp_ip                     = tunnel.peer_bgp_ip
-          flip_ips                        = coalesce(tunnel.flip_ips, vpn.flip_ips, false)
+          flip_ips                        = coalesce(tunnel.flip_ips, vpn.flip_ips)
           peer_bgp_asn = coalesce(
             tunnel.peer_bgp_asn,
             vpn.peer_bgp_asn,

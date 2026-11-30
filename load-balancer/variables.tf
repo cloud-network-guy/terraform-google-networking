@@ -138,7 +138,7 @@ variable "backends" {
     classic                     = optional(bool)
     network                     = optional(string)
     subnetwork                  = optional(string)
-    groups                      = optional(list(string))
+    groups                      = optional(list(string), [])
     ip_address                  = optional(string)
     fqdn                        = optional(string)
     psc_target                  = optional(string)
@@ -150,7 +150,7 @@ variable "backends" {
       name      = string
       zone      = string
       instances = optional(list(string))
-    })))
+    })), [])
     negs = optional(map(object({
       name              = optional(string)
       network           = optional(string)
@@ -169,8 +169,8 @@ variable "backends" {
         fqdn       = optional(string)
         ip_address = optional(string)
         port       = optional(number)
-      })))
-    })))
+      })), [])
+    })), {})
     cdn = optional(object({
       cache_mode = optional(string)
     }))
@@ -241,27 +241,26 @@ variable "frontends" {
       ca_valid_years  = optional(number)
     })))
     routing_rules = optional(map(object({
-      create                    = optional(bool, true)
+      create                    = optional(bool)
       project_id                = optional(string)
       name                      = optional(string)
       priority                  = optional(number)
-      hosts                     = optional(list(string))
+      hosts                     = list(string)
       backend                   = optional(string)
       path                      = optional(string)
-      paths                     = optional(list(string), [])
       request_headers_to_remove = optional(list(string))
-      path_rules = optional(map(object({
-        path    = optional(string)
-        paths   = optional(list(string), [])
-        backend = optional(string)
-      })), {})
+      path_rules = optional(list(object({
+        paths        = list(string)
+        backend_name = optional(string)
+        backend      = string
+      })))
       redirect = optional(object({
         host        = optional(string)
         strip_query = optional(bool)
         code        = optional(string)
         https       = optional(bool)
       }))
-    })), {})
+    })))
     ssl_policy = optional(object({
       create          = optional(bool)
       project_id      = optional(string)

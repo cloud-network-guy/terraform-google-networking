@@ -83,11 +83,11 @@ variable "vpns" {
     peer_gcp_vpn_gateway_project  = optional(string)
     peer_gcp_vpn_gateway          = optional(string)
     peer_bgp_asn                  = optional(number)
-    advertised_route_priority     = optional(number)
-    custom_learned_route_priority = optional(number)
-    advertised_groups             = optional(list(string))
-    advertised_prefixes           = optional(list(string))
-    custom_learned_prefixes       = optional(list(string))
+    advertised_route_priority     = optional(number, 100)
+    custom_learned_route_priority = optional(number, 100)
+    advertised_groups             = optional(list(string), [])
+    advertised_prefixes           = optional(list(string), [])
+    custom_learned_prefixes       = optional(list(string), [])
     advertised_ip_ranges = optional(list(object({
       range       = string
       description = optional(string)

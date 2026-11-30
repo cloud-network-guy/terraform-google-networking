@@ -47,7 +47,8 @@ locals {
       protocol                 = try(coalesce(backend.protocol, var.backend_protocol), null)
       existing_security_policy = try(coalesce(backend.existing_security_policy, var.existing_security_policy), null)
       security_policy          = try(coalesce(backend.security_policy, var.security_policy), null)
-      instance_groups = [for instance_group in coalesce(backend.instance_groups, []) :
+      instance_groups = [
+        for instance_group in backend.instance_groups :
         merge(instance_group, {
           project = coalesce(instance_group.project, backend.project, local.project)
         })
@@ -62,51 +63,60 @@ locals {
     [for backend_key, backend in local._backends :
       # Explicit NEGs defined by objects
       [for neg_key, neg in coalesce(lookup(backend, "negs", null), {}) :
-        merge(neg, {
-          neg_key      = neg_key
-          project      = backend.project
-          host_project = backend.host_project
-          name         = coalesce(neg.name, neg_key)
-          network      = try(coalesce(neg.network, backend.network, var.network), null)
-          subnetwork   = try(coalesce(neg.subnetwork, backend.subnetwork, var.subnetwork), null)
-          default_port = try(coalesce(lookup(neg, "default_port", null), lookup(neg, "port", null), backend.port), null)
-          backend_key  = backend_key
+        {
+          backend_key       = backend_key
+          neg_key           = neg_key
+          project           = backend.project
+          host_project      = backend.host_project
+          name              = coalesce(neg.name, neg_key)
+          region            = backend.region
+          zone              = neg.zone
+          network           = try(coalesce(neg.network, backend.network, var.network), null)
+          subnetwork        = try(coalesce(neg.subnetwork, backend.subnetwork, var.subnetwork), null)
+          default_port      = try(coalesce(lookup(neg, "default_port", null), lookup(neg, "port", null), backend.port), null)
+          instance          = neg.instance
+          psc_target        = neg.psc_target
+          cloud_run_service = neg.cloud_run_service
           endpoints = concat(
             # Explicit Endpoints
-            [for endpoint in coalesce(lookup(neg, "endpoints", null), []) :
+            [for endpoint in neg.endpoints :
               {
-                ip_address = try(coalesce(lookup(endpoint, "ip_address", null), lookup(neg, "ip_address", null)), null)
-                fqdn       = try(coalesce(lookup(endpoint, "fqdn", null), lookup(neg, "fqdn", null)), null)
-                instance   = lookup(endpoint, "instance", null)
+                ip_address = try(coalesce(endpoint.ip_address, neg.ip_address), null)
+                fqdn       = try(coalesce(endpoint.fqdn, neg.fqdn), null)
+                instance   = endpoint.instance
+                zone       = endpoint.zone
+                port       = endpoint.zone
               }
             ],
             # Implicit Endpoints derived from the NEG object
-            length(compact([for _ in ["ip_address", "fqdn", "instance"] : lookup(neg, _, null)])) > 0 ? [
+            anytrue([for _ in ["ip_address", "fqdn", "instance", "zone"] : lookup(neg, _, null) != null]) ? [
               {
                 ip_address = neg.ip_address
                 fqdn       = neg.fqdn
                 instance   = neg.instance
+                zone       = neg.zone
               }
             ] : []
           )
-        })
+        }
       ]
     ],
     # Implicit NEG using IP address, FQDN, PSC, or Serverless target
     [for backend_key, backend in local._backends :
       {
+        backend_key       = backend_key
+        neg_key           = 0
         project           = backend.project
         host_project      = backend.host_project
         name              = backend.name
+        region            = backend.region
+        zone              = null # This supports only global or regional, by design
+        instance          = null # Instances are zonal
         network           = try(coalesce(backend.network, var.network), null)
         subnetwork        = try(coalesce(backend.subnetwork, var.subnetwork), null)
         default_port      = backend.port
         psc_target        = backend.psc_target
         cloud_run_service = backend.cloud_run_service
-        region            = backend.region
-        zone              = null
-        backend_key       = backend_key
-        neg_key           = 0
         endpoints = [
           {
             ip_address = backend.ip_address
@@ -114,7 +124,7 @@ locals {
             port       = backend.port
           }
         ]
-      } if length(compact([for _ in ["ip_address", "fqdn", "psc_target", "cloud_run_service"] : lookup(backend, _, null)])) > 0
+      } if anytrue([for _ in ["ip_address", "fqdn", "psc_target", "cloud_run_service"] : lookup(backend, _, null) != null])
     ]
   ))
 }
@@ -129,6 +139,7 @@ module "negs" {
   network           = each.value.network
   subnetwork        = each.value.subnetwork
   default_port      = each.value.default_port
+  instance          = each.value.instance
   psc_target        = each.value.psc_target
   cloud_run_service = each.value.cloud_run_service
   endpoints         = each.value.endpoints
@@ -163,13 +174,17 @@ locals {
       description = trimspace(coalesce(backend.description, "Managed by Terraform"))
       type        = local.type
       name_prefix = var.name_prefix
-      groups = concat(coalescelist(
-        backend.groups,
-        [for neg in local.negs : module.negs["${neg.backend_key}/${neg.neg_key}"].self_link if neg.backend_key == backend_key],
+      groups = concat(
+        [for group in backend.groups :
+          group if anytrue([for _ in ["compute", "projects", "global", "regions", "zones"] : strcontains(group, "$/{_}/")])
+        ],
+        [for neg in local.negs :
+          module.negs["${neg.backend_key}/${neg.neg_key}"].self_link if neg.backend_key == backend_key
+        ],
         [for instance_group in backend.instance_groups :
           "projects/${instance_group.project}/zones/${instance_group.zone}/instanceGroups/${instance_group.name}"
         ]
-      ))
+      )
       timeout = try(coalesce(backend.timeout, var.backend_timeout), null)
       security_policy = one(coalescelist(
         [backend.security_policy],
@@ -249,7 +264,6 @@ module "backends" {
 }
 
 locals {
-  backend_keys = keys(module.backends)
   frontends = { for k, v in var.frontends : k =>
     merge(v, {
       name                   = k == "default" ? coalesce(var.name_prefix, v.name, k) : coalesce(v.name, k)
@@ -269,46 +283,10 @@ locals {
           name = coalesce(cert.name, var.name_prefix != null ? "${var.name_prefix}-${cert_key}" : cert_key)
         })
       ]
-      routing_rules = [
-        for rule_key, rule in v.routing_rules :
+      routing_rules = [for rule_key, rule in coalesce(v.routing_rules, {}) :
         merge(rule, {
-          name = coalesce(rule.name, rule_key)
-          backend = coalesce(
-            rule.backend != null && contains(local.backend_keys, rule.backend) ? module.backends[rule.backend].name : null,
-            rule_key != null && contains(local.backend_keys, rule_key) ? module.backends[rule_key].name : null,
-          )
-          path_rules = concat(
-            [
-              for _ in [true] :
-              {
-                paths = [rule.path],
-                backend = coalesce(
-                  rule.backend != null && contains(local.backend_keys, rule.backend) ? module.backends[rule.backend].name : null,
-                  rule_key != null && contains(local.backend_keys, rule_key) ? module.backends[rule_key].name : null,
-                )
-              } if rule.path != null
-            ],
-            [
-              for path in rule.paths :
-              {
-                paths = [path],
-                backend = coalesce(
-                  rule.backend != null && contains(local.backend_keys, rule.backend) ? module.backends[rule.backend].name : null,
-                  rule_key != null && contains(local.backend_keys, rule_key) ? module.backends[rule_key].name : null,
-                )
-              }
-            ],
-            [
-              for path_rule_key, path_rule in rule.path_rules :
-              {
-                paths = path_rule.paths
-                backend = coalesce(
-                  path_rule_key != null && contains(local.backend_keys, path_rule_key) ? module.backends[path_rule_key].name : null,
-                  path_rule.backend != null && contains(local.backend_keys, path_rule.backend) ? module.backends[path_rule.backend].name : null,
-                )
-              }
-            ],
-          )
+          name    = coalesce(rule.name, rule_key)
+          backend = rule.backend != null ? module.backends[rule.backend].name : lookup(module.backends, rule_key, null) != null ? module.backends[rule_key].name : null
         })
       ]
       network    = try(coalesce(v.network, var.network), null)
