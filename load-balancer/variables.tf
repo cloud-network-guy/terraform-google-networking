@@ -138,7 +138,7 @@ variable "backends" {
     classic                     = optional(bool)
     network                     = optional(string)
     subnetwork                  = optional(string)
-    groups                      = optional(list(string))
+    groups                      = optional(list(string), [])
     ip_address                  = optional(string)
     fqdn                        = optional(string)
     psc_target                  = optional(string)
@@ -150,7 +150,7 @@ variable "backends" {
       name      = string
       zone      = string
       instances = optional(list(string))
-    })))
+    })), [])
     negs = optional(map(object({
       name              = optional(string)
       network           = optional(string)
@@ -169,8 +169,8 @@ variable "backends" {
         fqdn       = optional(string)
         ip_address = optional(string)
         port       = optional(number)
-      })))
-    })))
+      })), [])
+    })), {})
     cdn = optional(object({
       cache_mode = optional(string)
     }))
