@@ -97,7 +97,7 @@ resource "google_project_iam_member" "user_roles" {
 
 locals {
   network_viewers = [for i, v in var.network_viewers :
-    endswith(v, ".iam.gserviceaccount.com") ? v : "${v}.iam.gserviceaccount.com"
+    endswith(v, ".gserviceaccount.com") ? v : "${v}.iam.gserviceaccount.com"
   ]
 }
 resource "google_project_iam_member" "network_viewers" {
@@ -110,7 +110,7 @@ resource "google_project_iam_member" "network_viewers" {
 locals {
   bucket = var.bucket != null ? lower(trimspace(var.bucket)) : null
   storage_viewers = local.bucket != null ? [for i, v in var.storage_viewers :
-    endswith(v, ".iam.gserviceaccount.com") ? v : "${v}.iam.gserviceaccount.com"
+    endswith(v, ".gserviceaccount.com") ? v : "${v}.iam.gserviceaccount.com"
   ] : []
 }
 resource "google_storage_bucket_iam_member" "storage_viewers" {
