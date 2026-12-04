@@ -24,6 +24,7 @@
 | <a name="module_dns-zone"></a> [dns-zone](#module\_dns-zone) | ../modules/dns-zone | n/a |
 | <a name="module_hybrid-negs"></a> [hybrid-negs](#module\_hybrid-negs) | ../modules/neg | n/a |
 | <a name="module_outbound-ilb-backends"></a> [outbound-ilb-backends](#module\_outbound-ilb-backends) | ../modules/lb-backend | n/a |
+| <a name="module_outbound-ilb-frontends"></a> [outbound-ilb-frontends](#module\_outbound-ilb-frontends) | ../modules/lb-frontend | n/a |
 | <a name="module_outbound-ilb-healthchecks"></a> [outbound-ilb-healthchecks](#module\_outbound-ilb-healthchecks) | ../modules/healthcheck | n/a |
 | <a name="module_outbound-ilb-psc-consumers"></a> [outbound-ilb-psc-consumers](#module\_outbound-ilb-psc-consumers) | ../modules/forwarding-rule | n/a |
 | <a name="module_psc-consumers"></a> [psc-consumers](#module\_psc-consumers) | ../modules/forwarding-rule | n/a |
@@ -35,12 +36,9 @@
 | Name | Type |
 |------|------|
 | [google_compute_external_vpn_gateway.default](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_external_vpn_gateway) | resource |
-| [google_compute_global_forwarding_rule.outbound-ilbs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_global_forwarding_rule) | resource |
 | [google_compute_ha_vpn_gateway.default](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_ha_vpn_gateway) | resource |
 | [google_compute_interconnect_attachment.default](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_interconnect_attachment) | resource |
 | [google_compute_service_attachment.default](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_service_attachment) | resource |
-| [google_compute_service_attachment.outbound-ilbs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_service_attachment) | resource |
-| [google_compute_target_tcp_proxy.default](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_target_tcp_proxy) | resource |
 | [google_compute_vpn_tunnel.default](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_vpn_tunnel) | resource |
 | [null_resource.dns_zone](https://registry.terraform.io/providers/hashicorp/null/latest/docs/resources/resource) | resource |
 | [null_resource.peer_vpn_gateways](https://registry.terraform.io/providers/hashicorp/null/latest/docs/resources/resource) | resource |

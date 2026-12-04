@@ -1,20 +1,26 @@
-variable "create" {
-  type    = bool
+variable "project_id" {
+  type    = string
   default = null
 }
-variable "project_id" {
-  description = "GCP Project ID to create resources in"
-  type        = string
+variable "project" {
+  type    = string
+  default = null
 }
 variable "host_project_id" {
-  description = "If using Shared VPC, the GCP Project ID for the host network"
-  type        = string
-  default     = null
+  type    = string
+  default = null
+}
+variable "host_project" {
+  type    = string
+  default = null
+}
+variable "create" {
+  type    = bool
+  default = true
 }
 variable "region" {
-  description = "GCP region name for the IP address and forwarding rule"
-  type        = string
-  default     = null
+  type    = string
+  default = null
 }
 variable "type" {
   type    = string
@@ -176,6 +182,10 @@ variable "https_port" {
   type    = number
   default = null
 }
+variable "proxy" {
+  type    = bool
+  default = false
+}
 variable "protocol" {
   type    = string
   default = null
@@ -196,8 +206,8 @@ variable "psc" {
   description = "Parameters to Publish this Frontend via PSC"
   type = object({
     create                   = optional(bool)
-    project_id               = optional(string)
-    host_project_id          = optional(string)
+    project                  = optional(string)
+    host_project             = optional(string)
     name                     = optional(string)
     description              = optional(string)
     forwarding_rule_name     = optional(string)
@@ -205,8 +215,8 @@ variable "psc" {
     nat_subnets              = optional(list(string))
     enable_proxy_protocol    = optional(bool)
     auto_accept_all_projects = optional(bool)
-    accept_project_ids = optional(list(object({
-      project_id       = string
+    accept_projects = optional(list(object({
+      project          = string
       connection_limit = optional(number)
     })))
     domain_names          = optional(list(string))
@@ -221,7 +231,7 @@ variable "ssl_certs" {
   type = list(object({
     create          = optional(bool, true)
     active          = optional(bool, true)
-    project_id      = optional(string)
+    project         = optional(string)
     name            = optional(string)
     description     = optional(string)
     certificate     = optional(string)
@@ -238,7 +248,7 @@ variable "ssl_policy" {
   description = "Custom TLS policy"
   type = object({
     create          = optional(bool)
-    project_id      = optional(string)
+    project         = optional(string)
     name            = optional(string)
     description     = optional(string)
     min_tls_version = optional(string)
@@ -252,7 +262,7 @@ variable "routing_rules" {
   description = "List of Routing Rules for the URL Map"
   type = list(object({
     create                    = optional(bool, true)
-    project_id                = optional(string)
+    project                   = optional(string)
     name                      = optional(string)
     priority                  = optional(number)
     hosts                     = list(string)

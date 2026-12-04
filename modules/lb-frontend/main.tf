@@ -8,21 +8,26 @@ resource "random_string" "random_name" {
 }
 
 locals {
-  api_prefix     = "https://www.googleapis.com/compute/v1"
-  create         = coalesce(var.create, true)
-  project_id     = lower(trimspace(var.project_id))
-  host_project   = lower(trimspace(coalesce(var.host_project_id, local.project_id)))
-  name_prefix    = var.name_prefix != null ? lower(trimspace(var.name_prefix)) : null
-  name           = var.name != null ? lower(trimspace(var.name)) : null
-  description    = coalesce(var.description, "Managed by Terraform")
-  is_regional    = var.region != null && var.region != "global" ? true : false
-  region         = local.is_regional ? var.region : "global"
-  is_global      = !local.is_regional
-  port           = var.port
-  protocol       = upper(coalesce(var.protocol, length(local.ports) > 0 || local.all_ports || local.is_psc ? "TCP" : "HTTP"))
-  is_application = startswith(local.protocol, "HTTP") ? true : false
-  is_tcp         = local.protocol == "TCP" && !local.is_application ? true : false
-  _network       = lower(trimspace(coalesce(var.network, "default")))
+  api_prefix            = "https://www.googleapis.com/compute/v1"
+  create                = coalesce(var.create, true)
+  project               = lower(trimspace(coalesce(var.project_id, var.project)))
+  host_project          = lower(trimspace(coalesce(var.host_project_id, var.host_project, local.project)))
+  name_prefix           = var.name_prefix != null ? lower(trimspace(var.name_prefix)) : null
+  name                  = var.name != null ? lower(trimspace(var.name)) : null
+  description           = coalesce(var.description, "Managed by Terraform")
+  port                  = var.port
+  protocol              = upper(coalesce(var.protocol, length(local.ports) > 0 || local.all_ports || local.is_psc ? "TCP" : "HTTP"))
+  region                = lower(trimspace(coalesce(var.region, "global")))
+  is_regional           = local.region != "global" ? true : false
+  is_global             = !local.is_regional
+  type                  = upper(coalesce(var.type != null ? var.type : "EXTERNAL"))
+  is_internal           = local.type == "INTERNAL" ? true : false
+  is_application        = startswith(local.protocol, "HTTP") ? true : false
+  is_classic            = coalesce(var.classic, false)
+  is_tcp                = local.protocol == "TCP" ? true : false
+  is_proxy              = coalesce(var.proxy, local.is_tcp ? false : true)
+  load_balancing_scheme = local.is_application && !local.is_classic || local.is_proxy ? "${local.type}_MANAGED" : local.type
+  _network              = lower(trimspace(coalesce(var.network, "default")))
   network = coalesce(
     startswith(local._network, local.api_prefix) ? local._network : null,
     startswith(local._network, "projects/") ? "${local.api_prefix}/${local._network}" : null,
@@ -34,9 +39,6 @@ locals {
     startswith(local._subnetwork, "projects/", ) ? "${local.api_prefix}/${local._subnetwork}" : null,
     "projects/${local.host_project}/regions/${local.region}/subnetworks/${coalesce(local._subnetwork, "default")}",
   )
-  is_internal            = startswith(local.type, "INTERNAL") ? true : false
-  type                   = upper(coalesce(var.type != null ? var.type : "EXTERNAL"))
-  is_classic             = coalesce(var.classic, false)
   base_name              = var.name_prefix != null ? "${lower(trimspace(var.name_prefix))}-${local.name}" : local.name
   redirect_http_to_https = coalesce(var.redirect_http_to_https, local.enable_http ? true : false)
   ports                  = coalesce(var.ports, local.port != null ? [local.port] : [])
@@ -62,7 +64,7 @@ locals {
     coalesce(
       startswith(_, local.api_prefix) ? _ : null,
       startswith(_, "projects/") ? "${local.api_prefix}/${_}" : null,
-      "${local.api_prefix}/projects/${local.project_id}/${local.is_regional ? "regions/" : ""}${local.region}/sslCertificates/${_}"
+      "${local.api_prefix}/projects/${local.project}/${local.is_regional ? "regions/" : ""}${local.region}/sslCertificates/${_}"
     )
   ] : []
   port_names = {
@@ -72,10 +74,10 @@ locals {
   _forwarding_rules = [
     {
       create                  = local.create
-      project_id              = local.project_id
-      host_project_id         = local.host_project
+      project                 = local.project
+      host_project            = local.host_project
       target_name             = coalesce(var.target_name, "none")
-      target_project_id       = local.project_id
+      target_project          = local.project
       target                  = local.target
       name                    = coalesce(var.forwarding_rule_name, local.base_name)
       type                    = local.type
@@ -99,7 +101,8 @@ locals {
       ip_protocol             = local.is_psc || local.protocol == "HTTP" ? null : local.protocol
       allow_global_access     = local.is_internal && !local.is_psc ? local.allow_global_access : null
       allow_psc_global_access = local.is_psc && local.allow_global_access ? true : null
-      load_balancing_scheme   = local.is_application && !local.is_classic ? "${local.type}_MANAGED" : local.type
+      load_balancing_scheme   = local.is_application && !local.is_classic || local.is_proxy ? "${local.type}_MANAGED" : local.type
+      is_managed              = endswith(local.load_balancing_scheme, "_MANAGED")
       http_https_ports        = local.is_application ? concat(local.enable_http || local.redirect_http_to_https ? [local.http_port] : [], local.enable_https ? [local.https_port] : []) : []
       backend_service         = local.is_application ? null : local.default_service
       psc                     = var.psc
@@ -112,7 +115,7 @@ locals {
         port_range  = local.is_application ? ip_port[1] : null
         name        = local.is_application ? "${v.name}${local.enable_ipv6 ? "-${lower(ip_port[0])}" : ""}-${lookup(local.port_names, ip_port[1], "error")}" : v.name
         address_key = one([for _ in local.ip_addresses : _.index_key if _.forwarding_rule_name == v.name && _.region == v.region && _.ip_version == upper(ip_port[0])])
-        target      = startswith(v.target, local.api_prefix) ? v.target : "${local.api_prefix}/projects/${v.project_id}/${local.is_regional ? "regions/" : ""}${local.region}/targetHttp${(ip_port[1] != 80 ? "s" : "")}Proxies/${v.name}-${lookup(local.port_names, ip_port[1], "error")}"
+        target      = startswith(v.target, local.api_prefix) ? v.target : "${local.api_prefix}/projects/${v.project}/${local.is_regional ? "regions/" : ""}${local.region}/targetHttp${(ip_port[1] != 80 ? "s" : "")}Proxies/${v.name}-${lookup(local.port_names, ip_port[1], "error")}"
         ip_version  = ip_port[0]
       })
     ]
@@ -120,29 +123,29 @@ locals {
   ___forwarding_rules = [for i, v in local.__forwarding_rules :
     merge(v, {
       ip_address = try(coalesce(
-        local.is_psc ? google_compute_address.default["${v.project_id}/${v.region}/${v.address_name}"].self_link : null,
+        local.is_psc ? google_compute_address.default["${v.project}/${v.region}/${v.address_name}"].self_link : null,
         v.ip_address,
-        local.is_regional ? google_compute_address.default[v.address_key].address : null,
-        !local.is_regional ? google_compute_global_address.default[v.address_key].address : null,
+        local.is_regional || local.is_proxy ? google_compute_address.default[v.address_key].address : null,
+        local.is_global ? google_compute_global_address.default[v.address_key].address : null,
       ), null) # null address will allocate & use ephemeral IP
-      target = local.is_application || local.is_psc ? v.target : null
+      target = local.is_application || local.is_psc ? v.target : local.is_proxy ? one(google_compute_target_tcp_proxy.default).self_link : null
     })
   ]
   forwarding_rules = [for i, v in local.___forwarding_rules :
     merge(v, {
       load_balancing_scheme = local.is_psc ? "" : v.load_balancing_scheme # null doesn't work with PSC forwarding rules
       subnetwork            = local.is_psc ? null : local.is_internal ? local.subnetwork : null
-      index_key             = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key             = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
 }
 
 # Regional Forwarding rule
 resource "google_compute_forwarding_rule" "default" {
-  for_each                = { for i, v in local.forwarding_rules : v.index_key => v if local.is_regional }
-  project                 = each.value.project_id
+  for_each                = { for i, v in local.forwarding_rules : v.index_key => v if local.is_regional && !local.is_proxy }
+  project                 = each.value.project
   name                    = each.value.name
-  port_range              = each.value.port_range
+  port_range              = local.is_proxy ? one(local.ports) : each.value.port_range
   ports                   = each.value.ports
   all_ports               = each.value.all_ports
   backend_service         = each.value.backend_service
@@ -169,16 +172,18 @@ resource "google_compute_forwarding_rule" "default" {
 
 # Global Forwarding rule
 resource "google_compute_global_forwarding_rule" "default" {
-  for_each              = { for i, v in local.forwarding_rules : v.index_key => v if local.is_global }
-  project               = each.value.project_id
+  for_each              = { for i, v in local.forwarding_rules : v.index_key => v if local.is_global || local.is_proxy }
+  project               = each.value.project
   name                  = each.value.name
-  port_range            = each.value.port_range
+  port_range            = local.is_proxy ? one(local.ports) : each.value.port_range
   target                = each.value.target
   ip_address            = each.value.ip_address
   load_balancing_scheme = each.value.load_balancing_scheme
   ip_protocol           = each.value.ip_protocol
   labels                = each.value.labels
   source_ip_ranges      = each.value.source_ip_ranges
+  network               = local.is_proxy ? local.network : null
+  subnetwork            = local.is_proxy ? local.subnetwork : null
   depends_on = [
     google_compute_global_address.default,
     google_compute_target_tcp_proxy.default,
@@ -190,7 +195,7 @@ locals {
   _ip_addresses = [for i, v in local._forwarding_rules :
     {
       create               = v.create
-      project_id           = v.project_id
+      project              = v.project
       forwarding_rule_name = v.name
       address_type         = local.type
       name                 = local.ip_address_name
@@ -233,7 +238,7 @@ locals {
   ip_addresses = [for i, v in local.__ip_addresses :
     merge(v, {
       prefix_length = local.is_regional ? 0 : null
-      index_key     = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key     = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true && v.name != null
   ]
 }
@@ -245,8 +250,8 @@ resource "null_resource" "ip_addresses" {
 
 # Regional static IP
 resource "google_compute_address" "default" {
-  for_each      = { for i, v in local.ip_addresses : v.index_key => v if local.is_regional }
-  project       = each.value.project_id
+  for_each      = { for i, v in local.ip_addresses : v.index_key => v if local.is_regional || local.is_proxy }
+  project       = each.value.project
   name          = each.value.name
   description   = each.value.description
   address_type  = each.value.address_type
@@ -262,8 +267,8 @@ resource "google_compute_address" "default" {
 
 # Global static IP
 resource "google_compute_global_address" "default" {
-  for_each     = { for i, v in local.ip_addresses : v.index_key => v if local.is_global }
-  project      = each.value.project_id
+  for_each     = { for i, v in local.ip_addresses : v.index_key => v if local.is_global && !local.is_proxy }
+  project      = each.value.project
   name         = each.value.name
   description  = each.value.description
   address_type = each.value.address_type
@@ -274,7 +279,7 @@ locals {
   _service_attachments = [for i, v in local.forwarding_rules :
     {
       create                    = coalesce(local.create, true)
-      project_id                = v.project_id
+      project                   = v.project
       name                      = coalesce(var.psc.name, v.name)
       is_regional               = local.region != "global" ? true : false
       region                    = local.region
@@ -282,10 +287,10 @@ locals {
       reconcile_connections     = coalesce(v.psc.reconcile_connections, true)
       enable_proxy_protocol     = coalesce(v.psc.enable_proxy_protocol, false)
       auto_accept_all_projects  = coalesce(v.psc.auto_accept_all_projects, false)
-      accept_project_ids        = coalesce(v.psc.accept_project_ids, [])
+      accept_projects           = coalesce(v.psc.accept_projects, [])
       consumer_reject_lists     = coalesce(v.psc.consumer_reject_lists, [])
       domain_names              = coalesce(v.psc.domain_names, [])
-      host_project_id           = coalesce(v.psc.host_project_id, v.host_project_id, v.project_id)
+      host_project              = coalesce(v.psc.host_project, v.host_project, v.project)
       nat_subnets               = coalescelist(v.psc.nat_subnets, ["default"])
       forwarding_rule_index_key = v.index_key
     } if v.psc != null
@@ -294,24 +299,24 @@ locals {
     merge(v, {
       connection_preference = v.auto_accept_all_projects && length(v.accept_project_ids) == 0 ? "ACCEPT_AUTOMATIC" : "ACCEPT_MANUAL"
       nat_subnets = flatten([for _ in v.nat_subnets :
-        [startswith("projects/", _) ? _ : "projects/${v.host_project_id}/regions/${v.region}/subnetworks/${_}"]
+        [startswith(_ , "projects/") ? _ : "projects/${v.host_project}/regions/${v.region}/subnetworks/${_}"]
       ])
-      accept_project_ids = [for p in v.accept_project_ids :
+      accept_projects = [for p in v.accept_projects :
         {
-          project_id       = p.project_id
+          project          = coalesce(p.project, local.project)
           connection_limit = coalesce(p.connection_limit, 10)
         }
       ]
-      target_service = try(google_compute_forwarding_rule.default[v.forwarding_rule_index_key].self_link, null)
-      index_key      = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : null
+      target_service = local.is_proxy ? google_compute_global_forwarding_rule.default[v.forwarding_rule_index_key].self_link : google_compute_forwarding_rule.default[v.forwarding_rule_index_key].self_link
+      index_key      = local.is_regional ? "${v.project}/${v.region}/${v.name}" : null
     })
   ]
 }
 
 # Service Attachment aka PSC Publishing
 resource "google_compute_service_attachment" "default" {
-  for_each              = { for k, v in local.service_attachments : v.index_key => v if local.is_regional }
-  project               = each.value.project_id
+  for_each              = { for k, v in local.service_attachments : v.index_key => v if local.is_regional || local.is_proxy }
+  project               = each.value.project
   name                  = each.value.name
   region                = each.value.region
   description           = each.value.description
@@ -320,9 +325,9 @@ resource "google_compute_service_attachment" "default" {
   target_service        = each.value.target_service
   connection_preference = each.value.connection_preference
   dynamic "consumer_accept_lists" {
-    for_each = each.value.accept_project_ids
+    for_each = each.value.accept_projects
     content {
-      project_id_or_num = consumer_accept_lists.value.project_id
+      project_id_or_num = consumer_accept_lists.value.project
       connection_limit  = consumer_accept_lists.value.connection_limit
     }
   }
@@ -330,6 +335,7 @@ resource "google_compute_service_attachment" "default" {
   domain_names          = each.value.domain_names
   reconcile_connections = each.value.reconcile_connections
   depends_on = [
+    google_compute_global_forwarding_rule.default,
     google_compute_forwarding_rule.default,
   ]
 }
@@ -340,7 +346,7 @@ locals {
     {
       create          = coalesce(v.create, local.create)
       active          = coalesce(v.active, true)
-      project_id      = coalesce(v.project_id, local.project_id)
+      project         = coalesce(v.project, local.project)
       region          = local.region
       name            = lookup(v, "name", null) != null ? lower(trimspace(replace(v.name, "_", "-"))) : local.base_name
       description     = lookup(v, "description", null) != null ? trimspace(v.description) : null
@@ -357,7 +363,7 @@ locals {
     merge(v, {
       is_self_signed  = v.certificate == null && v.private_key == null ? true : false
       is_self_managed = v.certificate == null && v.private_key == null ? true : v.is_self_managed
-      index_key       = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key       = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
   self_signed_certs = [for i, v in local.ssl_certs :
@@ -368,7 +374,7 @@ locals {
       algorithm             = "RSA"
       rsa_bits              = 2048
       allowed_uses          = ["key_encipherment", "digital_signature", "server_auth"]
-      index_key             = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key             = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     } if v.is_self_signed == true
   ]
 }
@@ -399,7 +405,7 @@ resource "null_resource" "ssl_certs" {
 # Global SSL Certs
 resource "google_compute_ssl_certificate" "default" {
   for_each    = { for i, v in local.ssl_certs : v.index_key => v if local.is_global && v.is_self_managed }
-  project     = each.value.project_id
+  project     = each.value.project
   name        = each.value.name
   description = each.value.description
   name_prefix = each.value.name_prefix
@@ -415,7 +421,7 @@ resource "google_compute_ssl_certificate" "default" {
 # Regional SSL Certs
 resource "google_compute_region_ssl_certificate" "default" {
   for_each    = { for i, v in local.ssl_certs : v.index_key => v if local.is_regional && v.is_self_managed }
-  project     = each.value.project_id
+  project     = each.value.project
   name        = each.value.name
   description = each.value.description
   name_prefix = each.value.name_prefix
@@ -432,7 +438,7 @@ resource "google_compute_region_ssl_certificate" "default" {
 # Google-Managed SSL certificates (Global only)
 resource "google_compute_managed_ssl_certificate" "default" {
   for_each = { for i, v in local.ssl_certs : v.index_key => v if local.is_global && !v.is_self_managed }
-  project  = each.value.project_id
+  project  = each.value.project
   name     = each.value.name
   managed {
     domains = each.value.domains
@@ -451,7 +457,7 @@ locals {
   _ssl_policies = var.ssl_policy != null || var.min_tls_version != null ? [
     {
       create          = coalesce(lookup(var.ssl_policy, "create", null), local.create)
-      project_id      = lower(trimspace(coalesce(lookup(var.ssl_policy, "project_id", null), local.project_id)))
+      project         = lower(trimspace(coalesce(lookup(var.ssl_policy, "project", null), local.project)))
       region          = local.region
       name            = lower(trimspace(coalesce(lookup(var.ssl_policy, "name", null), local.base_name)))
       description     = lookup(var.ssl_policy, "description", null) != null ? trimspace(var.ssl_policy.description) : null
@@ -463,7 +469,7 @@ locals {
   ssl_policies = [for i, v in local._ssl_policies :
     merge(v, {
       min_tls_version = startswith(v.min_tls_version, "TLS_") ? v.min_tls_version : lookup(local.tls_versions, v.min_tls_version, "TLS_1_2")
-      index_key       = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key       = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
 }
@@ -471,7 +477,7 @@ locals {
 # Global Custom SSL/TLS Policy
 resource "google_compute_ssl_policy" "default" {
   for_each        = { for i, v in local.ssl_policies : v.index_key => v if local.is_global }
-  project         = each.value.project_id
+  project         = each.value.project
   name            = each.value.name
   description     = each.value.description
   profile         = each.value.tls_profile
@@ -481,7 +487,7 @@ resource "google_compute_ssl_policy" "default" {
 # Regional Custom SSL/TLS Policy
 resource "google_compute_region_ssl_policy" "default" {
   for_each        = { for i, v in local.ssl_policies : v.index_key => v if local.is_regional }
-  project         = each.value.project_id
+  project         = each.value.project
   name            = each.value.name
   description     = each.value.description
   profile         = each.value.tls_profile
@@ -493,7 +499,7 @@ locals {
   _target_http_proxies = local.is_application ? [for i, v in local.http_url_maps :
     merge(v, {
       create            = local.create
-      project_id        = local.project_id
+      project           = local.project
       region            = local.region
       name              = coalesce(var.target_http_proxy_name, "${local.base_name}-http")
       url_map_index_key = v.index_key
@@ -502,7 +508,7 @@ locals {
   target_http_proxies = [for i, v in local._target_http_proxies :
     merge(v, {
       url_map   = local.is_regional ? google_compute_region_url_map.default[v.url_map_index_key].self_link : google_compute_url_map.default[v.url_map_index_key].self_link
-      index_key = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
 }
@@ -510,7 +516,7 @@ locals {
 # Global HTTP Target Proxy
 resource "google_compute_target_http_proxy" "default" {
   for_each   = { for i, v in local.target_http_proxies : v.index_key => v if local.is_application && local.is_global }
-  project    = each.value.project_id
+  project    = each.value.project
   name       = each.value.name
   url_map    = each.value.url_map
   depends_on = [google_compute_url_map.default]
@@ -519,7 +525,7 @@ resource "google_compute_target_http_proxy" "default" {
 # Regional HTTP Target Proxy
 resource "google_compute_region_target_http_proxy" "default" {
   for_each   = { for i, v in local.target_http_proxies : v.index_key => v if local.is_application && local.is_regional }
-  project    = each.value.project_id
+  project    = each.value.project
   name       = each.value.name
   url_map    = each.value.url_map
   region     = each.value.region
@@ -530,7 +536,7 @@ locals {
   _target_https_proxies = local.is_application ? [for i, v in local.https_url_maps :
     merge(v, {
       create            = local.create
-      project_id        = local.project_id
+      project           = local.project
       region            = local.region
       name              = coalesce(var.target_https_proxy_name, "${local.base_name}-https")
       url_map_index_key = v.index_key
@@ -557,9 +563,9 @@ locals {
   ]
   target_https_proxies = [for i, v in local.__target_https_proxies :
     merge(v, {
-      ssl_policy = startswith(v.ssl_policy, local.api_prefix) ? v.ssl_policy : "${local.api_prefix}/projects/${local.project_id}/${local.is_regional ? "regions/" : ""}${local.region}/sslPolicies/${v.ssl_policy}"
+      ssl_policy = startswith(v.ssl_policy, local.api_prefix) ? v.ssl_policy : "${local.api_prefix}/projects/${local.project}/${local.is_regional ? "regions/" : ""}${local.region}/sslPolicies/${v.ssl_policy}"
       url_map    = local.is_regional ? google_compute_region_url_map.default[v.url_map_index_key].self_link : google_compute_url_map.default[v.url_map_index_key].self_link
-      index_key  = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key  = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
 }
@@ -567,7 +573,7 @@ locals {
 # Global HTTPS Target Proxy
 resource "google_compute_target_https_proxy" "default" {
   for_each         = { for i, v in local.target_https_proxies : v.index_key => v if local.is_global }
-  project          = each.value.project_id
+  project          = each.value.project
   name             = each.value.name
   url_map          = each.value.url_map
   ssl_certificates = each.value.ssl_certificates
@@ -583,7 +589,7 @@ resource "google_compute_target_https_proxy" "default" {
 # Regional HTTPS Target Proxy
 resource "google_compute_region_target_https_proxy" "default" {
   for_each         = { for i, v in local.target_https_proxies : v.index_key => v if local.is_regional }
-  project          = each.value.project_id
+  project          = each.value.project
   name             = each.value.name
   url_map          = each.value.url_map
   ssl_certificates = each.value.ssl_certificates
@@ -597,37 +603,25 @@ resource "google_compute_region_target_https_proxy" "default" {
 }
 
 locals {
-  _target_tcp_proxies = local.is_tcp && !local.is_psc && !local.is_internal ? [
-    {
-      create          = local.create
-      project_id      = local.project_id
-      region          = local.region
-      name            = coalesce(var.target_tcp_proxy_name, local.base_name)
-      backend_service = local.default_service
-    }
-  ] : []
-  target_tcp_proxies = [for i, v in local._target_tcp_proxies :
-    merge(v, {
-      index_key = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
-    }) if v.create == true
-  ]
+  create_tcp_proxy = local.is_tcp && local.is_proxy && !local.is_psc ? true : false
+  tcp_proxy_name   = coalesce(var.target_tcp_proxy_name, local.base_name)
 }
 
 # Global TCP Proxy
 resource "google_compute_target_tcp_proxy" "default" {
-  for_each        = { for i, v in local.target_tcp_proxies : v.index_key => v if local.is_global }
-  project         = each.value.project_id
-  name            = each.value.name
-  backend_service = each.value.backend_service
+  count           = local.create_tcp_proxy && local.is_global || local.is_proxy ? 1 : 0
+  project         = local.project
+  name            = local.tcp_proxy_name
+  backend_service = local.default_service
 }
 
 # Regional TCP Proxy
 resource "google_compute_region_target_tcp_proxy" "default" {
-  for_each        = { for i, v in local.target_tcp_proxies : v.index_key => v if local.is_regional }
-  project         = each.value.project_id
-  name            = each.value.name
-  backend_service = each.value.backend_service
-  region          = each.value.region
+  count           = local.create_tcp_proxy && local.is_regional && !local.is_proxy ? 1 : 0
+  project         = local.project
+  name            = local.tcp_proxy_name
+  backend_service = local.default_service
+  region          = local.region
 }
 
 locals {
@@ -641,7 +635,7 @@ locals {
   _url_maps = local.is_application ? [
     {
       create                 = local.create
-      project_id             = local.project_id
+      project                = local.project
       base_name              = coalesce(var.url_map_name, local.base_name)
       region                 = local.region
       redirect_http_to_https = local.redirect_http_to_https
@@ -672,7 +666,7 @@ locals {
   ] : []
   http_url_maps = [for i, v in local._http_url_maps :
     merge(v, {
-      index_key = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
   _https_url_maps = [for i, v in local._url_maps :
@@ -686,7 +680,7 @@ locals {
   ]
   https_url_maps = [for i, v in local._https_url_maps :
     merge(v, {
-      index_key = local.is_regional ? "${v.project_id}/${v.region}/${v.name}" : "${v.project_id}/${v.name}"
+      index_key = local.is_regional ? "${v.project}/${v.region}/${v.name}" : "${v.project}/${v.name}"
     }) if v.create == true
   ]
   url_maps = concat(local.http_url_maps, local.https_url_maps)
@@ -700,7 +694,7 @@ resource "null_resource" "url_maps" {
 # Global HTTPS URL MAP
 resource "google_compute_url_map" "default" {
   for_each        = { for i, v in local.url_maps : v.index_key => v if local.is_global }
-  project         = each.value.project_id
+  project         = each.value.project
   name            = each.value.name
   default_service = each.value.default_service
   dynamic "default_url_redirect" {
@@ -759,7 +753,7 @@ resource "google_compute_url_map" "default" {
 # Regional HTTPS URL MAP
 resource "google_compute_region_url_map" "default" {
   for_each        = { for i, v in local.url_maps : v.index_key => v if local.is_regional }
-  project         = each.value.project_id
+  project         = each.value.project
   name            = each.value.name
   default_service = each.value.default_service
   dynamic "default_url_redirect" {

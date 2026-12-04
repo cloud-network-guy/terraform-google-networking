@@ -651,23 +651,38 @@ module "outbound-ilb-backends" {
   max_connections_per_endpoint = 1000
 }
 
-/*
+#/*
 module "outbound-ilb-frontends" {
-  source                       = "../modules/lb-frontend"
-  for_each                     = { for _ in local.outbound_ilbs : "${_.region}/${_.name}" => _ if _.create }
-  project                      = local.project
-  type = "INTERNAL"
-  name                         = "${each.value.name}-${each.value.region}"
+  source          = "../modules/lb-frontend"
+  for_each        = { for _ in local.outbound_ilbs : "${_.region}/${_.name}" => _ if _.create }
+  project         = local.project
+  region          = each.value.region
+  type            = "INTERNAL"
+  protocol        = "TCP"
+  proxy           = true
+  port            = each.value.port
+  name            = "${each.value.name}-${each.value.region}"
   default_service = module.outbound-ilb-backends["${each.value.region}/${each.value.name}"].id
-  network               = module.vpc-network.self_link
+  network         = module.vpc-network.self_link
   subnetwork = one(
     [
       for subnet in module.vpc-network.subnets :
       subnet.id if subnet.region == each.value.region && subnet.name == local.outbound_ilbs_subnetwork_name
     ]
   )
+  psc = {
+    name            = "${each.value.name}-${each.value.region}"
+    accept_projects = [{ project = local.project, connection_limit = 2 }]
+    nat_subnets = [
+      for subnet in module.vpc-network.subnets :
+      subnet.id
+      if subnet.region == each.value.region && subnet.name == "psc-nat-${format("%02s", each.value.psc_nat_index + 1)}"
+    ]
+  }
 }
-*/
+#*/
+
+/*
 
 # Use raw resources for now until lb-frontend module fully supports TCP proxy
 resource "google_compute_target_tcp_proxy" "default" {
@@ -692,6 +707,7 @@ resource "google_compute_global_forwarding_rule" "outbound-ilbs" {
   port_range = each.value.port
   target     = google_compute_target_tcp_proxy.default["${each.value.region}/${each.value.name}"].id
 }
+
 resource "google_compute_service_attachment" "outbound-ilbs" {
   for_each = { for _ in local.outbound_ilbs : "${_.region}/${_.name}" => _ if _.create }
   project  = local.project
@@ -713,6 +729,8 @@ resource "google_compute_service_attachment" "outbound-ilbs" {
   domain_names          = []
   reconcile_connections = true
 }
+*/
+
 module "outbound-ilb-psc-consumers" {
   source              = "../modules/forwarding-rule"
   for_each            = { for _ in local.outbound_ilbs : "${_.region}/${_.name}" => _ if _.create }
@@ -723,10 +741,12 @@ module "outbound-ilb-psc-consumers" {
   address_name        = "${each.value.name}-psc-consumer"
   address_description = ""
   description         = ""
-  target              = google_compute_service_attachment.outbound-ilbs["${each.value.region}/${each.value.name}"].self_link
+  #  target              = google_compute_service_attachment.outbound-ilbs["${each.value.region}/${each.value.name}"].self_link
+  target              = "projects/${local.project}/regions/${each.value.region}/serviceAttachments/${each.value.name}-${each.value.region}"
   network             = local.regions[each.value.region].outbound_network
   subnetwork          = local.regions[each.value.region].outbound_subnetwork
   host_project        = local.regions[each.value.region].outbound_network_project
   set_null_subnetwork = var.set_null_subnetwork_for_psc_consumers
   global_access       = true
+  depends_on          = [module.outbound-ilb-frontends]
 }
