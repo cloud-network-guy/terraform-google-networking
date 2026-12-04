@@ -109,14 +109,25 @@ resource "google_project_iam_member" "network_viewers" {
 
 locals {
   bucket = var.bucket != null ? lower(trimspace(var.bucket)) : null
-  storage_viewers = local.bucket != null ? [for i, v in var.storage_viewers :
+  storage_viewers = toset(local.bucket != null ? [for i, v in var.storage_viewers :
     endswith(v, ".gserviceaccount.com") ? v : "${v}.iam.gserviceaccount.com"
-  ] : []
+  ] : [])
+  storage_roles = flatten(
+    [for member in local.storage_viewers :
+      [for role in ["bucketViewer", "objectViewer"] :
+        {
+          member    = "serviceAccount:${member}"
+          role      = "roles/storage.${role}"
+          index_key = "${member}/${role}"
+        }
+      ]
+    ]
+  )
 }
-resource "google_storage_bucket_iam_member" "storage_viewers" {
-  for_each = toset(local.storage_viewers)
+resource "google_storage_bucket_iam_member" "storage_roles" {
+  for_each = { for _ in local.storage_roles : _.index_key => _ }
   bucket   = local.bucket
-  member   = "serviceAccount:${each.value}"
-  role     = "roles/storage.objectViewer"
+  member   = each.value.member
+  role     = each.value.role
 }
 
