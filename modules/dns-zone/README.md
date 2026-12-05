@@ -57,6 +57,7 @@ No modules.
 
 | Name | Description |
 |------|-------------|
+| <a name="output_dns_name"></a> [dns\_name](#output\_dns\_name) | n/a |
 | <a name="output_id"></a> [id](#output\_id) | n/a |
 | <a name="output_managed_zone_id"></a> [managed\_zone\_id](#output\_managed\_zone\_id) | n/a |
 | <a name="output_name"></a> [name](#output\_name) | n/a |

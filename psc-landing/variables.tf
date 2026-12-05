@@ -31,15 +31,19 @@ variable "regions" {
     cloud_router_bgp_asn = optional(number)
     psc_consumers_cidr   = optional(string)
     proxy_only_cidr      = optional(string)
-    dns_domain           = optional(string)
-    dns_hostname         = optional(string)
-    dns_aliases          = optional(list(string), [])
+    #dns_domain           = optional(string)
+    #dns_hostname         = optional(string)
+    #dns_aliases          = optional(list(string), [])
     psc_consumers = optional(list(object({
       target_service = string
       nat_subnet     = string
       name           = optional(string)
       description    = optional(string)
       create         = optional(bool, true)
+      dns_zone       = optional(string)
+      dns_hostname   = optional(string)
+      dns_aliases    = optional(list(string), [])
+      dns_ttl        = optional(number)
     })), [])
     vpns = optional(list(object({
       create                             = optional(bool, true)
@@ -92,24 +96,6 @@ variable "peer_vpn_gateways" {
       description = optional(string)
       bgp_asn     = optional(number)
     }))
-  }))
-  default = {}
-}
-variable "dns_zones" {
-  description = "List of Private DNS Zones"
-  type = map(object({
-    create      = optional(bool, true)
-    dns_name    = string
-    name        = optional(string)
-    description = optional(string)
-    records = optional(list(object({
-      create  = optional(bool, true)
-      key     = optional(string)
-      name    = string
-      type    = optional(string)
-      ttl     = optional(number)
-      rrdatas = list(string)
-    })))
   }))
   default = {}
 }
@@ -192,4 +178,20 @@ variable "healthcheck_interval" {
 variable "healthcheck_logging" {
   type    = bool
   default = true
+}
+variable "dns_zone" {
+  type    = string
+  default = null
+}
+variable "dns_zone_description" {
+  type    = string
+  default = null
+}
+variable "dns_ttl" {
+  type    = number
+  default = 300
+}
+variable "active_region" {
+  type    = string
+  default = null
 }

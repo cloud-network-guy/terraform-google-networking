@@ -20,6 +20,7 @@ locals {
       outbound_network_project = lower(trimspace(coalesce(v.outbound_network_project, var.outbound_network_project, local.network_project)))
     })
   }
+  active_region  = coalesce(var.active_region, keys(local.regions)[0])
   global_routing = length(local.regions) > 1 ? true : false
   create_cloud_vpn_gateways = coalesce(
     var.create_cloud_vpn_gateways,
@@ -169,24 +170,27 @@ module "dns-policy" {
 
 # Private DNS Zones & Records
 locals {
-  dns_zones = { for k, v in var.dns_zones :
-    k => merge(v, {
-      name = lower(trimspace(coalesce(v.name, k)))
-    })
-  }
+  dns_zone      = var.dns_zone != null ? lower(trimspace(var.dns_zone)) : null
+  dns_zone_name = local.dns_zone != null ? replace(local.dns_zone, ".", "-") : null
+  dns_zones = local.dns_zone_name != null ? [
+    {
+
+      dns_name    = local.dns_zone
+      name        = local.dns_zone_name
+      description = var.dns_zone_description
+    }
+  ] : []
 }
 resource "null_resource" "dns_zone" {
-  for_each = { for k, v in local.dns_zones : k => v }
+  for_each = { for _ in local.dns_zones : _.name => _ if local.create }
 }
 module "dns-zone" {
   source      = "../modules/dns-zone"
-  for_each    = { for k, v in local.dns_zones : k => v if local.create }
+  for_each    = { for _ in local.dns_zones : _.name => _ if local.create }
   project_id  = local.project
-  create      = each.value.create
   name        = each.value.name
   description = each.value.description
   dns_name    = each.value.dns_name
-  records     = each.value.records
   networks    = [module.vpc-network.self_link]
   depends_on  = [null_resource.dns_zone]
 }
@@ -202,6 +206,10 @@ locals {
         name           = psc_endpoint.name
         description    = psc_endpoint.description
         nat_subnets    = ["projects/${local.network_project}/regions/${k}/subnetworks/${psc_endpoint.nat_subnet}"]
+        dns_zone       = psc_endpoint.dns_zone
+        dns_hostname   = psc_endpoint.dns_hostname
+        dns_aliases    = psc_endpoint.dns_aliases
+        dns_ttl        = psc_endpoint.dns_ttl
       }
     ]
   ])
@@ -253,6 +261,29 @@ module "psc-consumers" {
   set_null_subnetwork = var.set_null_subnetwork_for_psc_consumers
   global_access       = false
   depends_on          = [module.vpc-network, google_compute_service_attachment.default]
+}
+
+locals {
+  psc_consumer_dns_records = {
+    for k, v in local.psc_consumers :
+    v.dns_hostname => {
+      managed_zone = local.dns_zone_name
+      name         = "${v.dns_hostname}.${local.dns_zone}."
+      type         = "A"
+      ttl          = coalesce(v.dns_ttl, var.dns_ttl)
+      rrdatas      = [module.psc-consumers["${v.region}/${v.name}"].address]
+    } if v.create && v.dns_hostname != null && v.dns_zone != null && v.region == local.active_region
+  }
+}
+# Create DNS Records for each Endpoint
+resource "google_dns_record_set" "psc_consumers" {
+  for_each     = local.psc_consumer_dns_records
+  project      = local.project
+  managed_zone = each.value.managed_zone
+  name         = each.value.name
+  type         = each.value.type
+  ttl          = each.value.ttl
+  rrdatas      = each.value.rrdatas
 }
 
 # Create a VPN Gateway in each Region
