@@ -59,6 +59,8 @@
 | <a name="input_dns_zones"></a> [dns\_zones](#input\_dns\_zones) | List of Private DNS Zones | <pre>map(object({<br/>    create      = optional(bool, true)<br/>    dns_name    = string<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    records = optional(list(object({<br/>      create  = optional(bool, true)<br/>      key     = optional(string)<br/>      name    = string<br/>      type    = optional(string)<br/>      ttl     = optional(number)<br/>      rrdatas = list(string)<br/>    })))<br/>  }))</pre> | `{}` | no |
 | <a name="input_enable_flow_logs"></a> [enable\_flow\_logs](#input\_enable\_flow\_logs) | n/a | `bool` | `false` | no |
 | <a name="input_environment"></a> [environment](#input\_environment) | Environment | `string` | n/a | yes |
+| <a name="input_healthcheck_interval"></a> [healthcheck\_interval](#input\_healthcheck\_interval) | n/a | `number` | `30` | no |
+| <a name="input_healthcheck_logging"></a> [healthcheck\_logging](#input\_healthcheck\_logging) | n/a | `bool` | `true` | no |
 | <a name="input_interconnect_mtu"></a> [interconnect\_mtu](#input\_interconnect\_mtu) | Default MTU Value for Interconnects | `number` | `1440` | no |
 | <a name="input_internal_ip_addresses"></a> [internal\_ip\_addresses](#input\_internal\_ip\_addresses) | List of trusted IP ranges | `list(string)` | <pre>[<br/>  "10.0.0.0/8",<br/>  "172.16.0.0/12",<br/>  "192.168.0.0/16",<br/>  "100.64.0.0/10",<br/>  "198.18.0.0/15"<br/>]</pre> | no |
 | <a name="input_network_project"></a> [network\_project](#input\_network\_project) | n/a | `string` | `null` | no |
@@ -85,6 +87,7 @@
 | <a name="output_regions"></a> [regions](#output\_regions) | n/a |
 | <a name="output_router_interfaces"></a> [router\_interfaces](#output\_router\_interfaces) | n/a |
 | <a name="output_router_peers"></a> [router\_peers](#output\_router\_peers) | n/a |
+| <a name="output_service_attachments"></a> [service\_attachments](#output\_service\_attachments) | n/a |
 | <a name="output_tunnel_ranges"></a> [tunnel\_ranges](#output\_tunnel\_ranges) | n/a |
 | <a name="output_vpn_tunnels"></a> [vpn\_tunnels](#output\_vpn\_tunnels) | n/a |
 <!-- END_TF_DOCS -->

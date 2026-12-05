@@ -82,3 +82,9 @@ output "tunnel_ranges" {
     i => random_integer.tunnel_ranges["${v.region}/${v.name}"].result
   }
 }
+output "service_attachments" {
+  value = {
+    for _ in local.outbound_ilbs :
+    "${_.region}/${_.name}" => "projects/${local.project}/regions/${_.region}/serviceAttachments/${_.name}-${_.region}"
+  }
+}

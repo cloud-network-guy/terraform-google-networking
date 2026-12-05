@@ -185,3 +185,11 @@ variable "enable_flow_logs" {
   type    = bool
   default = false
 }
+variable "healthcheck_interval" {
+  type    = number
+  default = 30
+}
+variable "healthcheck_logging" {
+  type    = bool
+  default = true
+}
