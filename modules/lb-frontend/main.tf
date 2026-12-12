@@ -291,7 +291,7 @@ locals {
       consumer_reject_lists     = coalesce(v.psc.consumer_reject_lists, [])
       domain_names              = coalesce(v.psc.domain_names, [])
       host_project              = coalesce(v.psc.host_project, v.host_project, v.project)
-      nat_subnets               = coalescelist(v.psc.nat_subnets, ["default"])
+      nat_subnets               = coalescelist(v.psc.nat_subnetworks, ["default"])
       forwarding_rule_index_key = v.index_key
     } if v.psc != null
   ]

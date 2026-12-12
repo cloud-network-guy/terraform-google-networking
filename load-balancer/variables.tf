@@ -280,8 +280,8 @@ variable "frontends" {
       nat_subnetworks          = optional(list(string))
       enable_proxy_protocol    = optional(bool)
       auto_accept_all_projects = optional(bool)
-      accept_project_ids = optional(list(object({
-        project_id       = string
+      accept_projects = optional(list(object({
+        project          = string
         connection_limit = optional(number)
       })))
       domain_names          = optional(list(string))
