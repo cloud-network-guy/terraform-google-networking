@@ -176,7 +176,7 @@ locals {
       name_prefix = var.name_prefix
       groups = concat(
         [for group in backend.groups :
-          group if anytrue([for _ in ["compute", "projects", "global", "regions", "zones"] : strcontains(group, "$/{_}/")])
+          group if anytrue([for _ in ["compute", "projects", "global", "regions", "zones"] : strcontains(group, "/${_}/")])
         ],
         [for neg in local.negs :
           module.negs["${neg.backend_key}/${neg.neg_key}"].self_link if neg.backend_key == backend_key

@@ -212,7 +212,7 @@ variable "psc" {
     description              = optional(string)
     forwarding_rule_name     = optional(string)
     target_service_id        = optional(string)
-    nat_subnetworks          = optional(list(string))
+    nat_subnets              = optional(list(string))
     enable_proxy_protocol    = optional(bool)
     auto_accept_all_projects = optional(bool)
     accept_projects = optional(list(object({
