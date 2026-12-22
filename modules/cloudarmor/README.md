@@ -31,7 +31,7 @@ No modules.
 | <a name="input_layer_7_ddos"></a> [layer\_7\_ddos](#input\_layer\_7\_ddos) | n/a | `bool` | `false` | no |
 | <a name="input_name"></a> [name](#input\_name) | n/a | `string` | `null` | no |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | n/a | `string` | n/a | yes |
-| <a name="input_rules"></a> [rules](#input\_rules) | List of Rules | <pre>list(object({<br/>    action      = optional(string)<br/>    priority    = number<br/>    ip_ranges   = optional(list(string))<br/>    expr        = optional(string)<br/>    description = optional(string)<br/>  }))</pre> | `[]` | no |
+| <a name="input_rules"></a> [rules](#input\_rules) | List of Rules | <pre>list(object({<br/>    action      = optional(string)<br/>    priority    = number<br/>    ip_ranges   = optional(list(string))<br/>    expr        = optional(string)<br/>    description = optional(string)<br/>    preview     = optional(bool, false)<br/>  }))</pre> | `[]` | no |
 
 ## Outputs
 

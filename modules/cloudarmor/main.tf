@@ -11,6 +11,7 @@ locals {
       description = lookup(rule, "description", null)
       ip_ranges   = lookup(rule, "ip_ranges", null)
       expr        = lookup(rule, "expr", null)
+      preview     = lookup(rule, "preview", false)
     }
     ] : [
     {
@@ -35,6 +36,7 @@ resource "google_compute_security_policy" "default" {
       action      = rule.value.action
       priority    = rule.value.priority
       description = rule.value.description
+      preview     = rule.value.preview
       match {
         versioned_expr = rule.value.ip_ranges != null ? "SRC_IPS_V1" : null
         dynamic "config" {
@@ -68,6 +70,6 @@ resource "google_compute_security_policy" "default" {
       enable          = var.layer_7_ddos
       rule_visibility = null
     }
-  } # (1 unchanged at
+  }
 }
 

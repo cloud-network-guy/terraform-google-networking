@@ -305,6 +305,7 @@ variable "security_policies" {
       ip_ranges   = optional(list(string))
       expr        = optional(string)
       description = optional(string)
+      preview     = optional(bool, false)
     }))
   }))
   default = {}
