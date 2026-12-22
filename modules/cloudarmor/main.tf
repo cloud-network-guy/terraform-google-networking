@@ -14,12 +14,14 @@ locals {
       preview     = lookup(rule, "preview", false)
     }
     ] : [
+    # If no rules, just do a simple default allow
     {
       action      = "allow"
       priority    = 2147483646
       description = null
       ip_ranges   = ["*"]
       expr        = null
+      prefix      = null
     }
   ]
   index_key = "${local.project_id}/${local.name}"
