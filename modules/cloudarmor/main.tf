@@ -21,7 +21,7 @@ locals {
       description = null
       ip_ranges   = ["*"]
       expr        = null
-      prefix      = null
+      preview      = null
     }
   ]
   index_key = "${local.project_id}/${local.name}"
